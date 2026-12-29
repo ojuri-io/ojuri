@@ -170,14 +170,6 @@ class FIAHttpHandler(BaseHTTPRequestHandler):
         if not txn_id:
             return self._respond(400, {"error": "missing required field: transaction_id"})
 
-        # Optional-field defaults — only used if neither the body nor
-        # the audit hydrate fill them in. Lets the endpoint serve
-        # accepted-but-suspicious transactions, not just blocked ones.
-        body.setdefault("decision", "DECLINE")
-        body.setdefault("fraud_probability", body.get("fraud_probability") or 0.0)
-        body.setdefault("receiver_id", body.get("receiver_id"))
-        body.setdefault("timestamp", body.get("timestamp"))
-
         report, status_code = self.service.create_report(body)
         return self._respond(status_code, report)
 

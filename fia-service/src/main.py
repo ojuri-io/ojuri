@@ -203,6 +203,11 @@ class FIAService:
                 if event.get(k) in (None, "") and v is not None:
                     event[k] = v
 
+        # Apply defaults last so an omitted score stays distinguishable
+        # from an explicit zero during the audit lookup.
+        event.setdefault("decision", "DECLINE")
+        event.setdefault("fraud_probability", 0.0)
+
         try:
             report, latency_ms = self._generator.generate(event)
         except Exception as e:
