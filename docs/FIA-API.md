@@ -133,11 +133,16 @@ curl -X POST http://localhost:9094/v1/reports \
   }'
 ```
 
-Required: `transaction_id`, `sender_id`, `amount`, `transaction_type`.
-The rest is optional — `decision` defaults to `"DECLINE"` and
-`fraud_probability` to `0.0`. The endpoint deliberately accepts
-non-blocked transactions so reviewers can ask FIA for context on a
-transaction that was *almost* declined.
+You can send just `transaction_id` (or `transactionId`) for a transaction
+in the decision audit log. When creating a report, FIA looks up the
+latest audit row if any of `sender_id`, `amount` or `transaction_type`
+is missing. It returns 404 if that lookup finds no row.
+
+Explicit values, including a `fraud_probability` of `0.0`, take precedence
+over the audit row. A request with all three fields skips the lookup.
+If still omitted, `decision` defaults to `"DECLINE"` and
+`fraud_probability` to `0.0`. Reviewers can investigate accepted
+transactions as well as declined ones.
 
 Response (truncated):
 
