@@ -298,7 +298,7 @@ class Phi3ReportGenerator:
                 "REPORT:",
                 f"- verdict: {report.get('verdict')}",
                 f"- recommended_action: {report.get('recommendedAction') or report.get('recommended_action')}",
-                f"- confidence: {report.get('agentConfidence') or report.get('agent_confidence')}",
+                f"- confidence: {report['agentConfidence'] if report.get('agentConfidence') is not None else report.get('agent_confidence')}",
                 f"- narrative: {report.get('narrative')}",
                 f"- key_indicators: {report.get('keyIndicators') or report.get('key_indicators')}",
             ]
