@@ -224,7 +224,15 @@ curl "http://localhost:9094/v1/reports?status=GENERATED&limit=50&offset=0"
 ```
 
 Filters: `status` (`GENERATED` / `REVIEWED` / etc., matches the
-`investigationReports.status` column).
+`investigationReports.status` column), `verdict` (the FIA classification)
+and `search` (case-insensitive match on transaction ID, sender ID or narrative).
+URL-encode search terms. For example, use `case%2B7` for a literal `case+7`.
+
+The response contains `reports`, `total`, `limit` and `offset`. The default
+page size is 25 and the allowed range is 1–200. Offsets start at zero.
+`total` counts all matching rows, so a page beyond the last match can
+contain an empty `reports` array and a positive `total`. Retrieve
+`GET /v1/reports/{id}` for a single report's conversation.
 
 ## Concurrency
 
