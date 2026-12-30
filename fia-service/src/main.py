@@ -236,7 +236,7 @@ class FIAService:
         history_payload = [{"role": t["role"], "content": t["content"]} for t in history]
 
         user_idx = self._writer.next_turn_index(report_id)
-        self._writer.add_turn(
+        if not self._writer.add_turn(
             report_id=report_id,
             transaction_id=report["transactionId"],
             turn_index=user_idx,
@@ -244,7 +244,10 @@ class FIAService:
             content=user_message,
             llm_model_version=None,
             latency_ms=None,
-        )
+        ):
+            # Another request already claimed this turn. Do not generate an
+            # answer to a question that was never recorded.
+            return {"error": "question not saved. Reload the conversation before retrying."}, 409
 
         try:
             answer, latency_ms = self._generator.chat(report, history_payload, user_message)
@@ -252,7 +255,7 @@ class FIAService:
             logger.error("Chat generation failed: %s", e, exc_info=True)
             return {"error": "chat generation failed"}, 500
 
-        self._writer.add_turn(
+        if not self._writer.add_turn(
             report_id=report_id,
             transaction_id=report["transactionId"],
             turn_index=user_idx + 1,
@@ -260,7 +263,8 @@ class FIAService:
             content=answer,
             llm_model_version=self._generator.model_version(),
             latency_ms=latency_ms,
-        )
+        ):
+            return {"error": "question saved but reply conflicted. Reload the conversation."}, 409
 
         return {
             "report_id": report_id,

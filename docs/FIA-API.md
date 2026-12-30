@@ -184,6 +184,12 @@ Turns are persisted in `investigationConversations` with a stable
 `turnIndex`. Subsequent calls to `GET /v1/reports/{id}` return the
 full conversation in order.
 
+The messages endpoint returns `201` only after both turns have been
+saved. If another request takes the same turn index, FIA returns
+`409 Conflict`. A conflict on the question skips generation. A conflict
+on the reply leaves the question in history. Reload the report before
+retrying so you do not submit the same question twice.
+
 ## Latency expectations
 
 LLM generation is the dominant cost.
