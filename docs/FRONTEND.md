@@ -197,6 +197,23 @@ frontend/
         └── integrations.jsx
 ```
 
+## Requesting the next evidence check
+
+In **Review queue**, choose **Need info** or press **N**. Describe the
+next check and why it matters. Use opaque references and keep sensitive
+data out of the message.
+
+**Send to FIA** requests or reuses a report for the selected transaction
+and posts both fields in one follow-up. This requires the FIA report
+request and message permissions. The dialog checks the transaction ID
+and any available audit ID before posting. The item stays pending.
+Sending a question does not apply a tag, verify the evidence or change
+the decision.
+
+If the follow-up cannot be confirmed, check the saved conversation
+before resending. FIA can save the question even when reply generation
+fails.
+
 ## Tests
 
 `npm test` (Vitest in jsdom) runs four suites:
