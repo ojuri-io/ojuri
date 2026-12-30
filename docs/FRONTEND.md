@@ -87,6 +87,15 @@ Routes that call `/v1/admin/*` return an empty fallback (`[]` or
 `{ rows: [], total: 0 }`) when `sentinel.jwt` is unset or the backend
 401s — the page renders its empty state. Writes will 401 until you log in.
 
+### Comparing a review with an FIA report
+
+Transaction detail flags two combinations beside the report verdict.
+An analyst may have accepted a transaction that FIA marked
+`FRAUD_CONFIRMED`, or declined one that FIA marked `LIKELY_LEGITIMATE`.
+Check the review reason above the report when available. The notice leaves
+both outcomes unchanged. It skips uncertain verdicts, transactions without
+a reviewer decision and reports linked to a different audit row.
+
 ## Auth
 
 Two pieces of state live in `localStorage`:
