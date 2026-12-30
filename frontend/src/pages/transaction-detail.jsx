@@ -5,7 +5,7 @@
 // row, as a last resort) so the design still demos. The Confirm /
 // Release buttons hit `POST /v1/decisions/:auditId/override`.
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Ti, fmtNaira, truncId, displayName } from '../components/shell.jsx';
 import { decisionSourceLabel } from '../utils/decision-source.js';
 import {
@@ -23,15 +23,24 @@ function TransactionDetail({ toast, user, nav, txn, queue, reports: _reports, re
   const [live, setLive] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const fromQueue = queue.find((q) => q.transactionId === txn);
-  const t = live || fromQueue || null;
+  const t = live?.transactionId === txn ? live : fromQueue || null;
 
   // Hooks must always run unconditionally — declare them BEFORE any
   // early return so React's hook order stays stable across renders.
   const [action, setAction] = useState('confirm');
   const [reason, setReason] = useState('');
+  const [items, setItems] = useState([]);
+  const nextItem = useRef(0);
   const [followups, setFollowups] = useState([]);
   const [draft, setDraft] = useState('');
   const [thinking, setThinking] = useState(false);
+
+  // A live response can replace the queue snapshot with a different audit row.
+  useEffect(() => {
+    setReason('');
+    setItems([]);
+    setAction('confirm');
+  }, [txn, t?.auditId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,12 +187,22 @@ function TransactionDetail({ toast, user, nav, txn, queue, reports: _reports, re
     }
   };
 
+  const ids = items.map(item => item.id.trim()).filter(Boolean);
+  const duplicate = new Set(ids).size !== ids.length;
+  const canSubmit = t.auditId && reason.trim() && !duplicate
+    && items.every(item => item.id.trim() && item.choice && item.why.trim());
+
   const submit = async () => {
+    if (!canSubmit) return;
     const isConfirm = action === 'confirm';
+    const notes = items.map(item => {
+      const disposition = item.choice === 'accept' ? 'accepted' : 'excluded';
+      return `Counterevidence [${item.id.trim()}] ${disposition} — ${item.why.trim()}`;
+    });
     try {
       await overrideDecision(t.auditId, {
         decision: isConfirm ? 'DECLINE' : 'ACCEPT',
-        reason,
+        reason: [reason, ...notes].join('\n'),
         fraudLabel: isConfirm,
       });
       toast(
@@ -376,14 +395,32 @@ function TransactionDetail({ toast, user, nav, txn, queue, reports: _reports, re
             />
           </div>
           <div style={{marginBottom:12}}>
-            <label className="label-up" style={{display:'block', marginBottom:5}}>Reason</label>
-            <textarea value={reason} onChange={e=>setReason(e.target.value)} rows={2} placeholder="Customer confirmed unauthorized access via support call #84291…" style={{width:'100%', resize:'vertical', fontFamily:'var(--font-sans)'}}/>
+            <label htmlFor="review-reason" className="label-up" style={{display:'block', marginBottom:5}}>Reason</label>
+            <textarea id="review-reason" value={reason} onChange={e=>setReason(e.target.value)} rows={2} placeholder="Customer confirmed unauthorized access via support call #84291…" style={{width:'100%', resize:'vertical', fontFamily:'var(--font-sans)'}}/>
+          </div>
+          <div style={{marginBottom:12}}>
+            {items.length > 0 && (
+              <p style={{fontSize:12, color:'var(--color-text-secondary)'}}>
+                Each entry goes into the review reason and webhook. Use reference IDs and brief explanations.
+                Omit personal details and raw evidence.
+              </p>
+            )}
+            {items.map((item, index) => (
+              <CounterevidenceEntry key={item.key} item={item} number={index + 1}
+                onChange={patch => setItems(items.map(row => row === item ? { ...row, ...patch } : row))}
+                onRemove={() => setItems(items.filter(row => row !== item))}
+              />
+            ))}
+            {duplicate && <p role="alert" style={{color:'var(--color-text-danger)'}}>Use a unique ID for each item.</p>}
+            <button onClick={() => setItems([...items, { key: nextItem.current++, id: '', choice: '', why: '' }])}>
+              Add counterevidence
+            </button>
           </div>
           <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', gap:8}}>
             <p style={{margin:0, fontSize:10, color:'var(--color-text-tertiary)'}}>Reviewer: <span style={{color:'var(--color-text-secondary)'}}>{displayName(user)}{user?.username ? ` · ${user.username}` : ''}</span></p>
             <div style={{display:'flex', gap:6}}>
               <button onClick={()=>nav('tx')}>Cancel</button>
-              <button className={action === 'confirm' ? 'danger-bg' : 'success-bg'} disabled={!reason.trim()} onClick={submit}>
+              <button className={action === 'confirm' ? 'danger-bg' : 'success-bg'} disabled={!canSubmit} onClick={submit}>
                 {action === 'confirm' ? 'Confirm fraud' : 'Release'}
               </button>
             </div>
@@ -391,6 +428,31 @@ function TransactionDetail({ toast, user, nav, txn, queue, reports: _reports, re
         </section>
       )}
     </>
+  );
+}
+
+function CounterevidenceEntry({ item, number, onChange, onRemove }) {
+  const label = { display:'grid', gap:4, minWidth:0, fontSize:12 };
+  return (
+    <fieldset style={{minWidth:0, margin:'0 0 10px', padding:12, border:'1px solid var(--border)', borderRadius:'var(--radius-sm)'}}>
+      <legend className="label-up">Counterevidence {number}</legend>
+      <div style={{display:'flex', flexWrap:'wrap', alignItems:'end', gap:10}}>
+        <label style={{...label, flex:'1 1 130px'}}>Evidence ID
+          <input required style={{minWidth:0}} value={item.id} onChange={e => onChange({ id: e.target.value })}/>
+        </label>
+        <label style={label}>Disposition
+          <select required value={item.choice} onChange={e => onChange({ choice: e.target.value })}>
+            <option value="">Choose…</option>
+            <option value="accept">Accept evidence</option>
+            <option value="exclude">Exclude evidence</option>
+          </select>
+        </label>
+        <label style={{...label, flex:'3 1 210px'}}>Rationale
+          <input required style={{minWidth:0}} value={item.why} onChange={e => onChange({ why: e.target.value })}/>
+        </label>
+        <button onClick={onRemove}>Remove</button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -882,7 +944,7 @@ function OverrideBanner({ overrideDecision, originalDecision, originalSource, ru
         </p>
         <p style={{margin:'3px 0 0', fontSize:11, color:'var(--color-text-secondary)'}}>
           Original: <span className="mono" style={{textDecoration:'line-through'}}>{originalLabel}</span>
-          {reason ? <> · Reason: {reason}</> : null}
+          {reason ? <> · Reason: <span style={{whiteSpace:'pre-line', overflowWrap:'anywhere'}}>{reason}</span></> : null}
         </p>
       </div>
     </div>

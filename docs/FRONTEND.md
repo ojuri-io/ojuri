@@ -146,6 +146,20 @@ failures locally, surface a toast, and leave the form in its previous
 state so the operator can retry. No optimistic local-state mutation,
 no silent success.
 
+## Recording counterevidence
+
+On **Transaction detail**, enter the overall review reason. For each item
+that challenges the assessment, choose **Add counterevidence**, enter a
+unique evidence ID, select **Accept evidence** or **Exclude evidence** and
+explain why. The evidence choice leaves the transaction decision up to the
+reviewer. Remove an entry to omit it before submitting.
+
+Sentinel appends one line per item to the existing `overrideReason` text.
+For example, a reviewer might record `Counterevidence [E-2] excluded — Receipt
+belongs to another transaction`. The reason also goes to the
+`decision.overridden` webhook. Use opaque references and avoid personal
+details or raw evidence. With no entries, the original reason is unchanged.
+
 ## Tweaks panel
 
 The floating ⚙ Tweaks panel in the bottom-right of every page
