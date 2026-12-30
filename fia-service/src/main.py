@@ -180,6 +180,9 @@ class FIAService:
         if existing:
             return self._enrich_with_conversation(existing), 200
 
+        # Only the row we actually load can establish an on-demand audit link.
+        event.pop("audit_id", None)
+
         # Hydrate if any required upstream field is missing.
         required = ("sender_id", "amount", "transaction_type")
         if any(event.get(k) in (None, "") for k in required):
