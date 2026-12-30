@@ -235,3 +235,11 @@ A few common adoption tasks:
 - **Change theme tokens** — `src/styles.css` owns every colour /
   border / radius / shadow variable. The Tweaks panel writes to a
   subset of those at runtime; everything else is static.
+
+## Navigating overdue reviews
+
+In the review queue, activate the underlined **over 4h SLA** count to
+jump to the next flagged row in the current page order. After the last
+flagged row, the next activation wraps to the first. This moves the
+active case without changing the page, sort order, bulk selection or
+review decision. The count is plain text when no visible row qualifies.
