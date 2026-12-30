@@ -12,6 +12,7 @@ import {
 } from '../components/shell.jsx';
 import {
   requestReport as apiRequestReport,
+  getReport,
   listReports,
   postReportMessage,
 } from '../api/client.js';
@@ -259,45 +260,54 @@ function ReportCard({ r, expanded, onToggle, toast, nav }) {
   const llmVersion = r.llmModelVersion || '';
   const isFallback = llmVersion.endsWith('-fallback');
   const keyIndicators = Array.isArray(r.keyIndicators) ? r.keyIndicators : [];
-  // Local conversation state — starts from whatever the API returned and
-  // appends after each successful Send. FIA generation can take ~30-90s,
-  // so we optimistically render the user's turn immediately and the
-  // assistant's reply when it returns.
-  const [convo, setConvo] = useState(Array.isArray(r.conversation) ? r.conversation : []);
+  const [conversation, setConversation] = useState(null);
+  const [historyState, setHistoryState] = useState('loading');
+  const [historyVersion, refreshHistory] = useState(0);
   const [draft, setDraft] = useState('');
+  const [assessment, setAssessment] = useState('');
+  const [evidenceId, setEvidenceId] = useState('');
   const [sending, setSending] = useState(false);
-  useEffect(() => {
-    if (Array.isArray(r.conversation)) setConvo(r.conversation);
-  }, [r.conversation]);
-  const conversation = convo;
-  const turns = typeof r.turns === 'number' ? Math.max(r.turns, conversation.length) : conversation.length;
+  const [sendFailed, setSendFailed] = useState(false);
+  const turns = conversation?.length ?? r.turns;
 
+  // The list endpoint omits history. Read it again even after a failed
+  // follow-up since FIA can persist a user turn before generation fails.
+  useEffect(() => {
+    if (!expanded || sending) return;
+    let cancelled = false;
+    setHistoryState('loading');
+    getReport(r.id).then(report => {
+      if (cancelled) return;
+      if (report?.id !== r.id || report.transactionId !== r.transactionId || !Array.isArray(report.conversation)) {
+        setHistoryState('error');
+        return;
+      }
+      setConversation(report.conversation);
+      setHistoryState('ready');
+    }).catch(() => {
+      if (!cancelled) setHistoryState('error');
+    });
+    return () => { cancelled = true; };
+  }, [expanded, r.id, r.transactionId, sending, historyVersion]);
+
+  const id = evidenceId.trim();
+  const canSend = !sending && historyState === 'ready' && draft.trim() && (!assessment || id);
   const sendFollowup = async () => {
-    const text = draft.trim();
-    if (!text || sending) return;
-    if (!r.id) {
-      toast && toast('Report id missing — cannot send follow-up', 'warn');
-      return;
-    }
+    if (!canSend) return;
+    const text = assessment ? `[Analyst update · ${assessment} · ${id}]\n${draft.trim()}` : draft.trim();
     setSending(true);
-    setConvo((c) => [...c, { role: 'user', body: text }]);
-    setDraft('');
+    setSendFailed(false);
     try {
-      const res = await postReportMessage(r.id, text);
-      setConvo((c) => [
-        ...c,
-        {
-          role: 'assistant',
-          body: res?.body || res?.response || '(FIA returned no body)',
-          llmModelVersion: res?.llmModelVersion,
-          latencyMs: res?.latencyMs,
-        },
-      ]);
-    } catch (err) {
-      setConvo((c) => [...c, { role: 'assistant', body: `Follow-up failed · ${String(err.message || err)}` }]);
-      toast && toast(`Follow-up failed · ${String(err.message || err)}`, 'danger');
+      await postReportMessage(r.id, text);
+      setDraft('');
+      setAssessment('');
+      setEvidenceId('');
+    } catch {
+      setSendFailed(true);
     } finally {
+      setHistoryState('loading');
       setSending(false);
+      refreshHistory(n => n + 1);
     }
   };
   return (
@@ -341,14 +351,16 @@ function ReportCard({ r, expanded, onToggle, toast, nav }) {
           <div style={{display:'flex', alignItems:'center', gap:12, flexWrap:'wrap'}}>
             <span style={{display:'inline-flex', alignItems:'center', gap:4, whiteSpace:'nowrap'}}><Ti name="target" size={12}/>Confidence {typeof r.agentConfidence === 'number' ? r.agentConfidence.toFixed(2) : '—'}</span>
             <span style={{display:'inline-flex', alignItems:'center', gap:4, fontFamily:'var(--font-mono)', fontSize:10, whiteSpace:'nowrap'}}><Ti name="robot" size={12}/>{llmVersion || '—'}</span>
-            <span
+            <button
               style={{display:'inline-flex', alignItems:'center', gap:4, cursor:'pointer', whiteSpace:'nowrap'}}
               onClick={onToggle}
-              title={turns > 0 ? 'Toggle conversation' : 'Start a follow-up thread'}
+              aria-label={`Conversation for ${r.transactionId}`}
+              aria-expanded={expanded}
+              disabled={!r.id || r._generating}
             >
-              <Ti name="message-circle" size={12}/>{`${turns} turn${turns === 1 ? '' : 's'}`}
+              <Ti name="message-circle" size={12}/>{turns == null ? 'Conversation' : `${turns} turn${turns === 1 ? '' : 's'}`}
               <Ti name={expanded ? 'chevron-up' : 'chevron-down'} size={10} style={{marginLeft:2}}/>
-            </span>
+            </button>
           </div>
           <div style={{display:'flex', alignItems:'center', gap:8, whiteSpace:'nowrap'}}>
             <span style={{color:'var(--color-text-tertiary)'}}>{r.ageLabel}</span>
@@ -372,31 +384,53 @@ function ReportCard({ r, expanded, onToggle, toast, nav }) {
 
       {expanded && (
         <div style={{padding:'12px 16px 14px', borderTop:'0.5px solid var(--color-border-tertiary)', background:'var(--color-background-secondary)'}}>
-          <p className="label-up" style={{margin:'0 0 8px'}}>CONVERSATION · {turns} turn{turns===1?'':'s'}</p>
-          {conversation.length === 0 && (
+          {historyState === 'loading' && <p role="status">Loading saved history…</p>}
+          {historyState === 'error' && (
+            <p role="alert">Could not load saved history. <button onClick={() => refreshHistory(n => n + 1)}>Retry history</button></p>
+          )}
+          {sendFailed && <p role="alert">Follow-up failed. Check saved history before sending again.</p>}
+          <EvidenceTimeline conversation={conversation || []}/>
+          <p className="label-up" style={{margin:'0 0 8px'}}>Conversation</p>
+          {historyState === 'ready' && !conversation.length && (
             <p style={{margin:'0 0 8px', fontSize:11, color:'var(--color-text-tertiary)'}}>No follow-ups yet — ask FIA below to start a thread.</p>
           )}
           <div style={{display:'flex', flexDirection:'column', gap:10}}>
-            {conversation.map((m, i) => <ConvTurn key={i} m={m}/>)}
+            {conversation?.map((m, i) => <ConvTurn key={m.id ?? i} m={m}/>)}
             {sending && (
               <div style={{display:'flex', gap:8, alignItems:'center', fontSize:11, color:'var(--color-text-tertiary)'}}>
                 <Ti name="loader-2" size={12}/>FIA is thinking…
               </div>
             )}
           </div>
+          <div style={{display:'flex', flexWrap:'wrap', gap:8, marginTop:12}}>
+            <label style={{display:'grid', gap:4, fontSize:12}}>Current assessment
+              <select disabled={sending} value={assessment} onChange={e => {
+                setAssessment(e.target.value);
+                if (!e.target.value) setEvidenceId('');
+              }}>
+                <option value="">Question only</option>
+                {assessments.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            {assessment && <label style={{display:'grid', gap:4, minWidth:0, flex:'1 1 160px', fontSize:12}}>Evidence ID
+              <input style={{minWidth:0}} disabled={sending} value={evidenceId} required onChange={e => setEvidenceId(e.target.value)}/>
+            </label>}
+          </div>
+          {assessment && <p style={{fontSize:12}}>FIA receives and stores this note. Use an opaque ID and omit personal data and raw evidence.</p>}
           <div style={{marginTop:10, padding:'8px 10px', background:'var(--color-background-primary)', borderRadius:'var(--border-radius-md)', border:'0.5px solid var(--color-border-tertiary)', display:'flex', gap:6}}>
             <input
+              aria-label="Follow-up message"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && sendFollowup()}
-              placeholder="Ask FIA a follow-up question…"
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && sendFollowup()}
+              placeholder={assessment ? 'What did this evidence change?' : 'Ask FIA a follow-up question…'}
               disabled={sending}
-              style={{flex:1, fontSize:12, padding:'5px 9px', border:'none', background:'transparent'}}
+              style={{flex:1, minWidth:0, fontSize:12, padding:'5px 9px', border:'none', background:'transparent'}}
             />
             <button
               style={{fontSize:11, padding:'5px 10px'}}
               onClick={sendFollowup}
-              disabled={sending || !draft.trim()}
+              disabled={!canSend}
             >
               <Ti name={sending ? 'loader-2' : 'send'} size={12}/>Send
             </button>
@@ -407,9 +441,43 @@ function ReportCard({ r, expanded, onToggle, toast, nav }) {
   );
 }
 
+const assessments = ['Unsure', 'Likely legitimate', 'Likely fraud'];
+
+// This is a display convention for analyst messages, never a verdict update.
+function evidenceUpdate(turn) {
+  if (turn.role !== 'user') return null;
+  const match = /^\[Analyst update · (.+?) · (.+)\]\n([\s\S]+)$/.exec(turn.content);
+  if (!match || !assessments.includes(match[1]) || !match[2].trim() || !match[3].trim()) return null;
+  return { assessment: match[1], id: match[2], note: match[3], at: turn.created_at };
+}
+
+function EvidenceTimeline({ conversation }) {
+  const updates = conversation.map(evidenceUpdate).filter(Boolean);
+  if (!updates.length) return null;
+  return (
+    <section>
+      <h3 style={{margin:0, fontSize:13}}>Evidence timeline · self-reported assessments</h3>
+      <ol aria-label="Analyst evidence timeline" style={{paddingLeft:24, fontSize:12, overflowWrap:'anywhere'}}>
+        {updates.map(({ assessment, id, note, at }, i) => {
+          const previous = updates[i - 1]?.assessment;
+          return (
+            <li key={i} style={{marginBottom:8}}>
+              <b>{id}</b> · {previous && previous !== assessment && `${previous} → `}
+              {assessment}{previous === assessment && ' (unchanged)'}
+              {at && <small> · {at}</small>}
+              <div>{note}</div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function ConvTurn({ m }) {
   if (m.role === 'system') return null;
   const isUser = m.role === 'user';
+  const update = evidenceUpdate(m);
   return (
     <div style={{display:'flex', gap:8, alignItems:'flex-start'}}>
       <div style={{
@@ -422,10 +490,12 @@ function ConvTurn({ m }) {
       </div>
       <div style={{flex:1}}>
         <div style={{display:'flex', alignItems:'center', gap:8, marginBottom:2}}>
-          <span style={{fontSize:11, fontWeight:500}}>{isUser ? m.author : 'FIA'}</span>
-          <span style={{fontSize:10, color:'var(--color-text-tertiary)'}}>{m.at}</span>
+          <span style={{fontSize:11, fontWeight:500}}>{isUser ? m.author || 'Analyst' : 'FIA'}</span>
+          <span style={{fontSize:10, color:'var(--color-text-tertiary)'}}>{m.created_at || m.at}</span>
         </div>
-        <p style={{margin:0, fontSize:12, lineHeight:1.55, color:'var(--color-text-primary)'}}>{m.body}</p>
+        <p style={{margin:0, fontSize:12, lineHeight:1.55, overflowWrap:'anywhere', color:'var(--color-text-primary)'}}>
+          {update ? <><b>{update.id}</b> · {update.note}</> : m.content ?? m.body}
+        </p>
       </div>
     </div>
   );
