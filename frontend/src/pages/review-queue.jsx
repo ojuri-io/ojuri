@@ -213,7 +213,8 @@ function ReviewQueue({ toast, nav, queue, setQueue, queueCount: _queueCount, ref
   }, [focus]);
 
   const totalExposure = queue.reduce((a, b) => a + b.amount, 0);
-  const slaCount = queue.filter(q => q.ageMin >= 240).length;
+  const overdue = filtered.flatMap((row, index) => row.ageMin >= 240 ? [index] : []);
+  const nextOverdue = overdue.find(index => index > focus) ?? overdue[0];
 
   const doSkip = () => {
     if (!current) return;
@@ -397,7 +398,17 @@ function ReviewQueue({ toast, nav, queue, setQueue, queueCount: _queueCount, ref
               <span style={{ color: 'var(--color-text-tertiary)' }}> · showing {queue.length} on this page</span>
             ) : null}
             {' · '}
-            <span style={{ color: slaCount > 0 ? 'var(--color-text-danger)' : 'inherit' }}>{slaCount} over 4h SLA</span>
+            {overdue.length ? (
+              <button
+                type="button"
+                onClick={() => setFocus(nextOverdue)}
+                aria-label={`${overdue.length} over 4h SLA on this page. Jump to next overdue review`}
+                title="Jump to next overdue review on this page"
+                style={{color:'var(--color-text-danger)', font:'inherit', padding:0, border:0, background:'none', textDecoration:'underline'}}
+              >
+                {overdue.length} over 4h SLA
+              </button>
+            ) : <span>0 over 4h SLA</span>}
             {' · '}
             {fmtNaira(totalExposure)} total exposure
           </>
