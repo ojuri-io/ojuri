@@ -116,6 +116,20 @@ localStorage.setItem('sentinel.apiKey', 'fdk_…');
 Tokens never leave the browser; JWT sessions are stateless on the
 server side and expire on `AUTH_JWT_TTL_SECONDS` (default 8 h).
 
+## Recording a change of assessment in the review queue
+
+When releasing or confirming a single transaction, optionally select your
+assessment before checking the key evidence. Enter its reference ID and
+explain the effect in **Reason**. The dialog previews the transition to
+the selected action. It marks an undecided starting point as resolved.
+The starting point is your own recollection, independent of the automated
+decision and FIA verdict.
+
+The note is stored in `overrideReason` and sent with the override webhook.
+Use an opaque ID and omit personal details and raw evidence. Choose
+**Not recorded** to submit only the usual reason. Bulk reviews do not
+collect this information.
+
 ## Offline behaviour
 
 `src/api/client.js` wraps every read call in `safe(live, fallback)`:

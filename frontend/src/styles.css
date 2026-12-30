@@ -1052,6 +1052,14 @@ kbd {
   color: var(--ink-secondary);
 }
 .modal-body { padding: 14px 16px; }
+.review-assessment { display: grid; gap: 6px; margin-top: 12px; }
+/* Keep the review actions reachable when the evidence fields expand. */
+.modal:has(.review-assessment) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+}
+.modal-body:has(.review-assessment) { overflow-y: auto; }
 .modal-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 6px; }
 
 /* ──────── Toast ──────── */
