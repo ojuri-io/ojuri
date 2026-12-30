@@ -445,6 +445,11 @@ export const listReports = async ({
   }
 };
 
+export const getReport = (reportId) =>
+  fetch(`/fia/v1/reports/${encodeURIComponent(reportId)}`, {
+    headers: adminHeaders({ body: false }),
+  }).then(unwrap);
+
 export const requestReport = (transactionId) =>
   fetch('/fia/v1/reports', {
     method: 'POST',

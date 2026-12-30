@@ -161,6 +161,25 @@ exposes:
 Settings live in React state only — they reset on reload. Persisting
 them is a one-liner if/when adopters want it.
 
+## Following evidence across an investigation
+
+Open **Conversation** on an Investigations report. For an ordinary
+question, leave **Current assessment** on **Question only**. To record an
+update, select your assessment, enter an evidence ID and explain the
+finding. **Send** submits the note to FIA as a follow-up. Use opaque
+references and omit personal details and raw evidence.
+
+Sentinel reads the saved conversation from `GET /fia/v1/reports/{id}`
+when the thread opens and after each send. If generation fails, check
+the thread before retrying because the user message may already be saved.
+
+The timeline follows the server's turn order. It recognizes user messages
+starting with `[Analyst update · Unsure · E-1]` (or another assessment
+from the selector) followed by a newline and a note. These are self-reported
+observations, potentially from different analysts. They do not change the
+FIA verdict or the transaction decision. Quoted headers in FIA replies
+and unrecognized messages remain ordinary conversation.
+
 ## Project layout
 
 ```
