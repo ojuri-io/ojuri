@@ -109,6 +109,14 @@ function TransactionDetail({ toast, user, nav, txn, queue, reports: _reports, re
   // We treat the synthetic queue fallback (verdict UNCERTAIN, narrative '')
   // as "no report" so the user gets a Request button rather than ghost text.
   const hasFiaReport = !!(t.fia && t.fia.narrative);
+  const reportAuditId = t.fia?.featuresSnapshot?.audit_id ?? t.fia?.auditId;
+  const sameCase = t.transactionId === txn
+    && (!t.fia?.transactionId || t.fia.transactionId === txn)
+    && (!reportAuditId || reportAuditId === t.auditId);
+  const reviewDisagrees = sameCase && (
+    (t.overrideDecision === 'ACCEPT' && t.fia?.verdict === 'FRAUD_CONFIRMED')
+    || (t.overrideDecision === 'DECLINE' && t.fia?.verdict === 'LIKELY_LEGITIMATE')
+  );
 
   // Real reason contributions. The API row carries them as
   //   [{ code, value, contribution, description }, …]
@@ -166,6 +174,8 @@ function TransactionDetail({ toast, user, nav, txn, queue, reports: _reports, re
         ...t,
         fia: {
           id: res.id,
+          transactionId: res.transactionId,
+          auditId: res.featuresSnapshot?.audit_id,
           verdict: res.verdict,
           confidence: res.agentConfidence,
           narrative: res.narrative,
@@ -313,6 +323,15 @@ function TransactionDetail({ toast, user, nav, txn, queue, reports: _reports, re
               {t.fia.recommendedAction && <span className="pill" style={{padding:'3px 8px'}}>Recommended: {t.fia.recommendedAction}</span>}
               {typeof t.fia.confidence === 'number' && <span className="pill" style={{padding:'3px 8px'}}>Confidence {t.fia.confidence.toFixed ? t.fia.confidence.toFixed(2) : t.fia.confidence}</span>}
             </div>
+            {reviewDisagrees && (
+              <div className="banner warn" role="note" aria-label="FIA and reviewer disagree" style={{marginBottom:10}}>
+                <Ti name="alert-triangle" size={14} className="b-icon"/>
+                <div>
+                  <b>FIA and reviewer disagree.</b> The reviewer chose <span className="mono">{t.overrideDecision}</span>.
+                  {t.overrideReason?.trim() && ' Check the review reason above against the report evidence.'}
+                </div>
+              </div>
+            )}
             <p style={{margin:'0 0 10px', fontSize:13, lineHeight:1.6, color:'var(--color-text-primary)'}}>{t.fia.narrative}</p>
             {Array.isArray(t.fia.keyIndicators) && t.fia.keyIndicators.length > 0 && (
               <div style={{display:'flex', gap:6, flexWrap:'wrap'}}>
