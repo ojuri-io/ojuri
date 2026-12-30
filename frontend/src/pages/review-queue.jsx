@@ -177,6 +177,11 @@ function ReviewQueue({ toast, nav, queue, setQueue, queueCount: _queueCount, ref
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.auditId]);
 
+  // A refresh can put a different case at the same queue position.
+  useEffect(() => {
+    setNeedInfoOpen(false);
+  }, [current?.auditId, current?.transactionId]);
+
   useEffect(() => {
     const onKey = (e) => {
       if (overrideOpen || needInfoOpen) return;
@@ -560,8 +565,16 @@ function ReviewQueue({ toast, nav, queue, setQueue, queueCount: _queueCount, ref
           onSubmit={(reason) => overrideOpen === 'confirm' ? doConfirm(reason) : doRelease(reason)}
         />
       )}
-      {needInfoOpen && (
-        <NeedInfoModal current={current} onClose={()=>setNeedInfoOpen(false)} onSend={()=>{ setNeedInfoOpen(false); toast(`Follow-up sent · ${current.auditId} tagged needs-info`); }}/>
+      {needInfoOpen && current && (
+        <NeedInfoModal
+          key={current.auditId}
+          current={current}
+          onClose={() => setNeedInfoOpen(false)}
+          onSent={() => {
+            setNeedInfoOpen(false);
+            toast(`Follow-up sent to FIA · ${current.auditId} remains in review`, 'success');
+          }}
+        />
       )}
       {bulkAction && (
         <BulkOverrideModal
@@ -917,19 +930,75 @@ function OverrideModal({ kind, current, onClose, onSubmit }) {
   );
 }
 
-function NeedInfoModal({ current: _current, onClose, onSend }) {
-  const [msg, setMsg] = useState('Re-check the device fingerprint against case INV-04812 — was there a match?');
+function NeedInfoModal({ current, onClose, onSent }) {
+  const [check, setCheck] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const identified = current.transactionId && current.auditId;
+  const canSend = identified && check.trim() && reason.trim() && !busy;
+
+  // Do not post after a slow report lookup if the dialog has gone away.
+  useEffect(() => () => { pending.current = false; }, []);
+
+  const send = async () => {
+    if (!canSend || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    let posting = false;
+    try {
+      const report = await requestReport(current.transactionId);
+      if (!pending.current) return;
+      const auditId = report?.featuresSnapshot?.audit_id;
+      if (!report?.id || report.transactionId !== current.transactionId
+          || (auditId != null && auditId !== current.auditId)) {
+        setError('FIA did not return a matching report. No follow-up was sent.');
+        return;
+      }
+      const content = `Next evidence to check — ${check.trim()}\nReason — ${reason.trim()}`;
+      posting = true;
+      const result = await postReportMessage(report.id, content);
+      if (!pending.current) return;
+      if (result?.report_id !== report.id || result.user_turn?.content !== content) {
+        throw new Error('Unconfirmed FIA follow-up');
+      }
+      onSent();
+    } catch {
+      if (pending.current) {
+        setError(posting
+          ? 'FIA could not confirm the follow-up. Check the report conversation before sending again.'
+          : 'Could not open the FIA report. No follow-up was sent.');
+      }
+    } finally {
+      if (pending.current) setBusy(false);
+      pending.current = false;
+    }
+  };
+
   return (
     <Modal
       title="Ask FIA for more info"
-      sub={<>Posts to <code className="mono">/v1/reports/:id/messages</code>. Item stays in queue with a <code className="mono">needs-info</code> tag.</>}
-      onClose={onClose}
+      sub={<>FIA receives both fields in one follow-up. Transaction <code>{current.transactionId}</code> stays in review.</>}
+      onClose={() => { if (!busy) onClose(); }}
       footer={<>
-        <button onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={()=>onSend(msg)}>Send to FIA</button>
+        <button disabled={busy} onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!canSend} onClick={send}>{busy ? 'Sending…' : 'Send to FIA'}</button>
       </>}
     >
-      <textarea autoFocus value={msg} onChange={e=>setMsg(e.target.value)} rows={4} style={{width:'100%', resize:'vertical'}}/>
+      <div style={{display:'grid', gap:6, maxHeight:'50vh', overflowY:'auto'}}>
+        <label htmlFor="next-check" className="label-up">Next evidence to check</label>
+        <input id="next-check" autoFocus required disabled={busy} value={check} style={{minWidth:0}}
+          onChange={e => setCheck(e.target.value)} placeholder="Compare the recipient with the receipt"/>
+        <label htmlFor="check-reason" className="label-up">Why this check matters</label>
+        <textarea id="check-reason" required disabled={busy} value={reason} rows={3}
+          onChange={e => setReason(e.target.value)} style={{resize:'vertical'}}/>
+        <small>Use reference IDs. Omit personal details and raw evidence.</small>
+        {!identified && <p role="alert">Missing transaction or audit ID. Refresh the queue.</p>}
+        {busy && <small role="status">Waiting for FIA. Report generation can take a minute.</small>}
+        {error && <p role="alert" style={{margin:0, color:'var(--color-text-danger)'}}>{error}</p>}
+      </div>
     </Modal>
   );
 }
