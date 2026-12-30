@@ -155,6 +155,11 @@ function ReviewQueue({ toast, nav, queue, setQueue, queueCount: _queueCount, ref
 
   const current = filtered[focus] || null;
 
+  // A refresh can replace the row at the same position while a review is open.
+  useEffect(() => {
+    setOverrideOpen(null);
+  }, [current?.auditId]);
+
   // Fetch similar cases for the focused row.
   useEffect(() => {
     if (!current?.auditId) return undefined;
@@ -552,8 +557,9 @@ function ReviewQueue({ toast, nav, queue, setQueue, queueCount: _queueCount, ref
         <span style={{color:'var(--color-text-tertiary)'}}>You've handled <b style={{color:'var(--color-text-primary)'}}>{handledToday}</b> today</span>
       </div>
 
-      {overrideOpen && (
+      {overrideOpen && current && (
         <OverrideModal
+          key={current.auditId}
           kind={overrideOpen}
           current={current}
           onClose={()=>setOverrideOpen(null)}
@@ -883,7 +889,16 @@ function EmptyQueue({ handledToday, onRefresh }) {
 // ──────── Modals ────────
 function OverrideModal({ kind, current, onClose, onSubmit }) {
   const [reason, setReason] = useState('');
+  const [before, setBefore] = useState('');
+  const [evidenceId, setEvidenceId] = useState('');
   const isConfirm = kind === 'confirm';
+  const after = isConfirm ? 'DECLINE' : 'ACCEPT';
+  const effect = before === 'UNDECIDED' ? 'resolved' : before === after ? 'unchanged' : 'changed';
+  const transition = `${before} → ${after} (${effect})`;
+  const canSubmit = reason.trim() && (!before || evidenceId.trim());
+  const reviewReason = before
+    ? `${reason}\nReviewer assessment (self-reported) · ${transition} · Evidence ID ${evidenceId.trim()}`
+    : reason;
   return (
     <Modal
       title={isConfirm ? 'Confirm as fraud' : 'Release transaction'}
@@ -893,7 +908,7 @@ function OverrideModal({ kind, current, onClose, onSubmit }) {
       onClose={onClose}
       footer={<>
         <button onClick={onClose}>Cancel</button>
-        <button className={isConfirm ? 'danger-bg' : 'success-bg'} disabled={!reason.trim()} onClick={()=>onSubmit(reason)}>
+        <button className={isConfirm ? 'danger-bg' : 'success-bg'} disabled={!canSubmit} onClick={()=>onSubmit(reviewReason)}>
           {isConfirm ? 'Confirm fraud' : 'Release'}
         </button>
       </>}
@@ -903,8 +918,12 @@ function OverrideModal({ kind, current, onClose, onSubmit }) {
         <span style={{marginLeft:8, fontWeight:500}}>{fmtNaira(current.amount)}</span>
         <span style={{marginLeft:8, color:'var(--color-text-secondary)'}}>{current.sender} → {current.receiver}</span>
       </div>
-      <label className="label-up" style={{display:'block', marginBottom:6}}>Reason <span style={{color:'var(--color-text-danger)'}}>*</span></label>
+      <label htmlFor="queue-review-reason" className="label-up" style={{display:'block', marginBottom:6}}>
+        {before ? 'Reason for your decision after checking the evidence' : 'Reason'}
+        <span style={{color:'var(--color-text-danger)'}}> *</span>
+      </label>
       <textarea
+        id="queue-review-reason"
         value={reason}
         onChange={e=>setReason(e.target.value)}
         autoFocus
@@ -912,6 +931,29 @@ function OverrideModal({ kind, current, onClose, onSubmit }) {
         placeholder={isConfirm ? 'e.g. confirmed mule cluster cluster_2310-vpn-burst' : 'e.g. customer confirmed via callback at 14:22'}
         style={{width:'100%', resize:'vertical'}}
       />
+      <div className="review-assessment">
+        <label htmlFor="queue-review-before" className="label-up">Your assessment before checking key evidence (optional)</label>
+        <select id="queue-review-before" value={before} onChange={e => {
+          setBefore(e.target.value);
+          if (!e.target.value) setEvidenceId('');
+        }}>
+          <option value="">Not recorded</option>
+          <option value="ACCEPT">Release</option>
+          <option value="DECLINE">Confirm fraud</option>
+          <option value="UNDECIDED">Undecided</option>
+        </select>
+        {before && (
+          <>
+            <label htmlFor="queue-evidence-id" className="label-up">Key evidence ID</label>
+            <input id="queue-evidence-id" required value={evidenceId} onChange={e => setEvidenceId(e.target.value)}/>
+            <span role="status" className="mono" style={{fontSize:12}}>{transition}</span>
+            <p style={{margin:0, fontSize:12}}>
+              Explain how the evidence affected your decision in the reason above.
+              It goes to the override webhook. Omit personal details and raw evidence.
+            </p>
+          </>
+        )}
+      </div>
       <p style={{margin:'8px 0 0', fontSize:11, color:'var(--color-text-tertiary)'}}>Stored in <code className="mono">decisionAuditLog.overrideReason</code>.</p>
     </Modal>
   );
