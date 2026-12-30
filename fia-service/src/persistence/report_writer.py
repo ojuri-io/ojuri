@@ -67,7 +67,7 @@ LIMIT 1
 
 
 _SELECT_AUDIT_BY_TXN_SQL = """
-SELECT "transactionId", "senderId", "receiverId", amount, "transactionType",
+SELECT id, "transactionId", "senderId", "receiverId", amount, "transactionType",
        "championScore", "finalDecision", "decisionSource", "ruleName",
        "createdAt"
 FROM "decisionAuditLog"
@@ -149,6 +149,14 @@ class ReportWriter:
         generation_latency_ms: int,
     ) -> bool:
         """Persist a report. Returns True if a row was inserted, False on duplicate."""
+        snapshot = {
+            "device_fingerprint": event.get("device_fingerprint"),
+            "timestamp": event.get("timestamp"),
+            "processed_at": event.get("processed_at"),
+        }
+        if event.get("audit_id"):
+            snapshot["audit_id"] = event["audit_id"]
+
         params = {
             "transaction_id": event.get("transaction_id"),
             "sender_id": event.get("sender_id"),
@@ -162,13 +170,7 @@ class ReportWriter:
             "recommended_action": report.recommended_action,
             "narrative": report.narrative,
             "key_indicators": json.dumps(report.key_indicators),
-            "features_snapshot": json.dumps(
-                {
-                    "device_fingerprint": event.get("device_fingerprint"),
-                    "timestamp": event.get("timestamp"),
-                    "processed_at": event.get("processed_at"),
-                }
-            ),
+            "features_snapshot": json.dumps(snapshot),
             "llm_model_version": llm_model_version,
             "prompt_template_version": prompt_template_version,
             "generation_latency_ms": generation_latency_ms,
@@ -201,6 +203,7 @@ class ReportWriter:
             return None
         r = self._row_to_dict(rows[0])
         return {
+            "audit_id": str(r["id"]) if r.get("id") is not None else None,
             "transaction_id": r.get("transactionId"),
             "sender_id": r.get("senderId"),
             "receiver_id": r.get("receiverId"),

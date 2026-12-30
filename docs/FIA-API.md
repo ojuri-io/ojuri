@@ -154,6 +154,19 @@ Response (truncated):
 }
 ```
 
+## Tracing a report to a decision
+
+When available, `GET /v1/reports/{id}` includes the originating
+`decisionAuditLog.id` as a string in `featuresSnapshot.audit_id`.
+For a blocked event, FIA saves the ID sent by RDA. For an on-demand
+report, FIA saves the ID of the audit row it used to fill missing
+fields. A caller can override report inputs, so the link identifies
+the source row even when the report differs from that row.
+
+FIA ignores `audit_id` in HTTP requests. Reports created without an
+audit lookup or an event ID omit the field. Existing reports are
+unchanged.
+
 ## Conversational follow-ups
 
 A FIA report is one-shot by default — verdict + narrative + key
