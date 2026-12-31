@@ -286,6 +286,7 @@ class FIAService:
         offset: int,
         verdict: Optional[str] = None,
         search: Optional[str] = None,
+        sort: str = "newest",
     ) -> Dict[str, Any]:
         return self._writer.list_reports(
             status=status,
@@ -293,6 +294,7 @@ class FIAService:
             offset=offset,
             verdict=verdict,
             search=search,
+            sort=sort,
         )
 
     def _enrich_with_conversation(self, report: Dict[str, Any]) -> Dict[str, Any]:

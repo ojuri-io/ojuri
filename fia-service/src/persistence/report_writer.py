@@ -77,6 +77,14 @@ LIMIT 1
 """
 
 
+# Only these static fragments enter the query. Break ties before paginating.
+_REPORT_ORDERS = {
+    "newest": '"createdAt" DESC, id ASC',
+    "oldest": '"createdAt" ASC, id ASC',
+    "amount_desc": 'amount DESC NULLS LAST, "createdAt" DESC, id ASC',
+    "confidence_asc": '"agentConfidence" ASC NULLS LAST, "createdAt" DESC, id ASC',
+}
+
 _LIST_REPORTS_SQL = """
 SELECT id, "transactionId", "senderId", amount, "transactionType",
        verdict, "recommendedAction", "agentConfidence", status, "createdAt"
@@ -89,7 +97,7 @@ WHERE (:status IS NULL OR status = :status)
     OR "senderId"      ILIKE :search_like
     OR narrative       ILIKE :search_like
   )
-ORDER BY "createdAt" DESC
+ORDER BY {ordering}
 LIMIT :limit OFFSET :offset
 """
 
@@ -225,6 +233,7 @@ class ReportWriter:
         offset: int = 0,
         verdict: Optional[str] = None,
         search: Optional[str] = None,
+        sort: str = "newest",
     ) -> Dict[str, Any]:
         """
         Returns ``{"rows": [...], "total": int}`` so the Investigations
@@ -242,7 +251,8 @@ class ReportWriter:
             "limit": limit,
             "offset": offset,
         }
-        rows = self._db.fetch_all(_LIST_REPORTS_SQL, params)
+        ordering = _REPORT_ORDERS.get(sort, _REPORT_ORDERS["newest"])
+        rows = self._db.fetch_all(_LIST_REPORTS_SQL.format(ordering=ordering), params)
         total_rows = self._db.fetch_all(_COUNT_REPORTS_SQL, params)
         total = 0
         if total_rows:

@@ -148,6 +148,7 @@ class FIAHttpHandler(BaseHTTPRequestHandler):
             "status": first("status"),
             "verdict": first("verdict"),
             "search": first("search"),
+            "sort": first("sort") or "newest",
         }
 
     # ─────────────────────────────────────────────────────────
