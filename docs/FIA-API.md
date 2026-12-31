@@ -91,6 +91,15 @@ Hub repo will not silently execute its `modeling_*.py`.
 
 All payloads are JSON.
 
+## Report ordering
+
+`GET /v1/reports?sort=confidence_asc&limit=10&offset=0` selects the least
+confident reports across the filtered set. Other options are `amount_desc`,
+`oldest` and `newest` (also the default for missing or unknown values).
+Missing amounts and confidence scores come last. Ties use newest first for
+amount and confidence, then report ID ascending for all orderings. Pagination
+uses offsets, so concurrent inserts can still shift page boundaries.
+
 ## Authentication
 
 Every route except `/livez` and `/readyz` requires an `Authorization:

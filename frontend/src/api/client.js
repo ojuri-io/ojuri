@@ -419,6 +419,7 @@ export const listReports = async ({
   verdict,
   search,
   status,
+  sort,
 } = {}) => {
   const qs = new URLSearchParams();
   qs.set('limit', String(limit));
@@ -426,6 +427,7 @@ export const listReports = async ({
   if (verdict) qs.set('verdict', verdict);
   if (search) qs.set('search', search);
   if (status) qs.set('status', status);
+  if (sort) qs.set('sort', sort);
   try {
     const data = await fetch(`/fia/v1/reports?${qs.toString()}`, {
       headers: adminHeaders({ body: false }),

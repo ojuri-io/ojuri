@@ -1,6 +1,6 @@
 // Page 7 — Investigations (FIA reports list with conversation thread)
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Ti,
   PageHead,
@@ -19,6 +19,12 @@ import { SearchInput } from '../components/search-input.jsx';
 import { Pagination } from '../components/pagination.jsx';
 
 const REPORTS_PER_PAGE = 10;
+const SORTS = {
+  Newest: 'newest',
+  Oldest: 'oldest',
+  'Highest amount': 'amount_desc',
+  'Lowest confidence': 'confidence_asc',
+};
 
 function Investigations({ toast, nav, reports, setReports, reportsLive, setReportsLive }) {
   const [verdict, setVerdict] = useState('ALL');
@@ -29,23 +35,28 @@ function Investigations({ toast, nav, reports, setReports, reportsLive, setRepor
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
 
+  const latestRequest = useRef(0);
+
   // Server-side fetch: verdict + search + pagination push through to
   // FIA's SQL. The parent's `reports` state is still mirrored so the
   // dashboard's quick-glance counts keep working.
   const fetchReports = useCallback(async () => {
+    const request = ++latestRequest.current;
     const { reports: fresh, total: serverTotal, live } = await listReports({
       limit: REPORTS_PER_PAGE,
+      sort: SORTS[sort],
       offset: (page - 1) * REPORTS_PER_PAGE,
       verdict: verdict === 'ALL' ? undefined : verdict,
       search: search || undefined,
     });
+    if (request !== latestRequest.current) return { live, count: fresh.length };
     if (typeof setReportsLive === 'function') setReportsLive(live);
     if (live) {
       setReports(fresh);
       setTotal(serverTotal);
     }
     return { live, count: fresh.length };
-  }, [page, verdict, search, setReports, setReportsLive]);
+  }, [page, verdict, search, sort, setReports, setReportsLive]);
 
   useEffect(() => {
     fetchReports();
@@ -74,19 +85,6 @@ function Investigations({ toast, nav, reports, setReports, reportsLive, setRepor
     const last = Math.max(1, Math.ceil(total / REPORTS_PER_PAGE));
     if (page > last) setPage(last);
   }, [total, page]);
-
-  // Sort the *current page* client-side. The big-vs-small filters
-  // (`Newest` / `Oldest` / amount / confidence) are still useful for
-  // re-ordering the 10 visible rows; pushing this to SQL would need a
-  // sort parameter on FIA's endpoint — a small follow-up.
-  const pageRows = useMemo(() => {
-    const list = [...reports];
-    if (sort === 'Newest') list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    else if (sort === 'Oldest') list.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-    else if (sort === 'Highest amount') list.sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
-    else if (sort === 'Lowest confidence') list.sort((a, b) => (a.agentConfidence ?? 0) - (b.agentConfidence ?? 0));
-    return list;
-  }, [reports, sort]);
 
   const onRequest = async (txId) => {
     const fakeId = 'rep_' + Math.floor(9000 + Math.random() * 999);
@@ -205,7 +203,7 @@ function Investigations({ toast, nav, reports, setReports, reportsLive, setRepor
           onCommit={setSearch}
           placeholder="Search by transaction ID, indicator, or narrative… (press Enter)"
         />
-        <SortMenu value={sort} onChange={setSort}/>
+        <SortMenu value={sort} onChange={value => { setPage(1); setSort(value); }}/>
       </div>
 
       {/* Verdict chips. Counts are intentionally not shown per-verdict —
@@ -221,7 +219,7 @@ function Investigations({ toast, nav, reports, setReports, reportsLive, setRepor
 
       {/* Cards */}
       <div style={{display:'flex', flexDirection:'column', gap:10}}>
-        {pageRows.map(r => (
+        {reports.map(r => (
           <ReportCard
             key={r.id}
             r={r}
@@ -449,7 +447,7 @@ function ChipBtn({ active, onClick, tone, children }) {
 }
 function SortMenu({ value, onChange }) {
   const [open, setOpen] = useState(false);
-  const options = ['Newest','Oldest','Highest amount','Lowest confidence'];
+  const options = Object.keys(SORTS);
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
