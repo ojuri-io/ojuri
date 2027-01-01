@@ -112,18 +112,18 @@ function Reports({ toast, user }) {
     setDraft(emptyDraft());
   };
 
-  const openEdit = (row) => {
+  const openEdit = (row, duplicate = false) => {
     setDraft({
-      id: row.id,
-      name: row.name || '',
+      id: duplicate ? null : row.id,
+      name: duplicate ? `Copy of ${row.name || 'untitled'}` : row.name || '',
       description: row.description || '',
       dataSource: row.dataSource || 'audit',
       filters: {
         from: row.filters?.from || '',
         to: row.filters?.to || '',
-        decision: Array.isArray(row.filters?.decision) ? row.filters.decision : [],
+        decision: Array.isArray(row.filters?.decision) ? [...row.filters.decision] : [],
         modelVersion: row.filters?.modelVersion || '',
-        reasonCodes: Array.isArray(row.filters?.reasonCodes) ? row.filters.reasonCodes : [],
+        reasonCodes: Array.isArray(row.filters?.reasonCodes) ? [...row.filters.reasonCodes] : [],
         search: row.filters?.search || '',
         overridden: !!row.filters?.overridden,
         pending: !!row.filters?.pending,
@@ -224,7 +224,7 @@ function Reports({ toast, user }) {
         <div
           className="row-grid header"
           style={{
-            gridTemplateColumns: '1.4fr 1fr 80px 70px 220px',
+            gridTemplateColumns: '1.4fr 1fr 80px 70px 256px',
             padding: 'calc(var(--row-pad-y, 9px) * 0.7) 14px',
             background: 'var(--color-background-secondary)',
           }}
@@ -245,7 +245,7 @@ function Reports({ toast, user }) {
             key={r.id}
             className="row-grid hoverable"
             style={{
-              gridTemplateColumns: '1.4fr 1fr 80px 70px 220px',
+              gridTemplateColumns: '1.4fr 1fr 80px 70px 256px',
               padding: 'var(--row-pad-y, 9px) 14px',
               alignItems: 'center',
             }}
@@ -282,6 +282,15 @@ function Reports({ toast, user }) {
               <button style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => doExport(r, 'json')} {...permLock(user, 'saved_reports:export')}>
                 <Ti name="braces" size={11} />
                 JSON
+              </button>
+              <button
+                aria-label={`Duplicate ${r.name}`}
+                title="Duplicate report"
+                style={{ fontSize: 11, padding: '4px 8px' }}
+                onClick={() => openEdit(r, true)}
+                {...permLock(user, 'saved_reports:write')}
+              >
+                <Ti name="copy" size={11} />
               </button>
               <button style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => openEdit(r)} {...permLock(user, 'saved_reports:write')}>
                 <Ti name="pencil" size={11} />
