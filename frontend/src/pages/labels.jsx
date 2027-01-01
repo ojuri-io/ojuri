@@ -8,7 +8,7 @@
 // response's applied/unmatched split renders inline — unmatched ids
 // usually mean PAA hasn't flushed the transaction row yet.
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PageHead, hasPermission } from '../components/shell.jsx';
 import { ingestLabels } from '../api/client.js';
 
@@ -23,7 +23,9 @@ const MAX_BATCH = 1000;
 // Accepts one entry per line: `txid` (uses the page-level verdict) or
 // `txid,<verdict>` where verdict ∈ true/false/fraud/legit/1/0.
 export function parseLabelLines(text, defaultIsFraud) {
-  const labels = [];
+  const byId = new Map();
+  const conflicts = new Set();
+  let duplicates = 0;
   const errors = [];
 
   const lines = String(text || '')
@@ -49,12 +51,17 @@ export function parseLabelLines(text, defaultIsFraud) {
       }
     }
 
-    const existing = labels.findIndex((l) => l.transaction_id === rawId);
-    if (existing >= 0) labels.splice(existing, 1);
-    labels.push({ transaction_id: rawId, is_fraud: isFraud });
+    if (byId.has(rawId)) {
+      duplicates += 1;
+      if (byId.get(rawId).is_fraud !== isFraud) conflicts.add(rawId);
+      byId.delete(rawId); // Keep the order of last occurrences.
+    }
+    byId.set(rawId, { transaction_id: rawId, is_fraud: isFraud });
   });
 
-  return { labels, errors };
+  const labels = [...byId.values()];
+  const fraud = labels.filter(label => label.is_fraud).length;
+  return { labels, errors, fraud, duplicates, conflicts: conflicts.size };
 }
 
 export default function Labels({ toast, user }) {
@@ -172,6 +179,14 @@ export default function Labels({ toast, user }) {
             {parsed.labels.length} parsed · max {MAX_BATCH} per batch
           </span>
         </div>
+
+        {parsed.labels.length > 0 && (
+          <p role="status" style={{ fontSize: 13 }}>
+            {parsed.fraud} fraud · {parsed.labels.length - parsed.fraud} legitimate
+            {parsed.duplicates > 0 && <> · Duplicate rows: {parsed.duplicates} (last verdict wins)</>}
+            {parsed.conflicts > 0 && <strong> · Conflicting IDs: {parsed.conflicts}. Review before applying.</strong>}
+          </p>
+        )}
 
         {parsed.errors.length > 0 && (
           <ul style={{ marginTop: 10, paddingLeft: 18, fontSize: 12, color: 'var(--color-text-warning)' }}>
